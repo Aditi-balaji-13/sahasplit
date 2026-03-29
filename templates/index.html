@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SahaSplit — Siri + Splitwise Setup</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: linear-gradient(135deg, #1c3d6e 0%, #2d5fa6 100%);
+      min-height: 100vh;
+      padding: 32px 16px;
+      color: #1a1a1a;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 18px;
+      box-shadow: 0 24px 64px rgba(0,0,0,.28);
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 36px 40px;
+    }
+
+    h1 { font-size: 2rem; font-weight: 700; color: #1c3d6e; margin-bottom: 4px; }
+    .subtitle { color: #666; font-size: .95rem; margin-bottom: 32px; }
+
+    /* ---- status pill ---- */
+    .pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 5px 14px; border-radius: 99px; font-size: .85rem; font-weight: 600;
+    }
+    .pill.connected    { background: #e6f9ee; color: #1d7a45; }
+    .pill.disconnected { background: #fdecea; color: #b71c1c; }
+    .pill-dot { width: 8px; height: 8px; border-radius: 50%; }
+    .pill.connected    .pill-dot { background: #2dba6d; }
+    .pill.disconnected .pill-dot { background: #e53935; }
+
+    /* ---- section ---- */
+    .section { margin-bottom: 28px; }
+    .section-title {
+      font-size: 1rem; font-weight: 700; color: #1c3d6e;
+      margin-bottom: 12px; display: flex; align-items: center; gap: 8px;
+    }
+    .section-title .num {
+      background: #1c3d6e; color: #fff;
+      width: 24px; height: 24px; border-radius: 50%;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: .75rem; font-weight: 700; flex-shrink: 0;
+    }
+
+    /* ---- button ---- */
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 11px 22px; border-radius: 10px; font-size: .95rem;
+      font-weight: 600; cursor: pointer; border: none; transition: opacity .15s;
+      text-decoration: none;
+    }
+    .btn:hover { opacity: .88; }
+    .btn-primary   { background: #1c3d6e; color: #fff; }
+    .btn-danger    { background: #e53935; color: #fff; }
+    .btn-secondary { background: #eef2f8; color: #1c3d6e; }
+    .btn-green     { background: #1d7a45; color: #fff; }
+    .btn[disabled] { opacity: .45; cursor: not-allowed; }
+
+    /* ---- group selector ---- */
+    select {
+      width: 100%; padding: 10px 14px; border-radius: 8px;
+      border: 2px solid #d0d8e8; font-size: .95rem;
+      background: #f7f9fc; cursor: pointer;
+    }
+    select:focus { outline: none; border-color: #1c3d6e; }
+
+    /* ---- test box ---- */
+    textarea {
+      width: 100%; padding: 12px 14px; border-radius: 8px;
+      border: 2px solid #d0d8e8; font-size: .95rem; resize: vertical;
+      font-family: inherit; min-height: 72px;
+    }
+    textarea:focus { outline: none; border-color: #1c3d6e; }
+
+    .result-box {
+      margin-top: 12px; padding: 14px 16px; border-radius: 8px;
+      font-size: .92rem; line-height: 1.5; display: none;
+    }
+    .result-box.ok  { background: #e6f9ee; color: #1d7a45; border-left: 4px solid #2dba6d; }
+    .result-box.err { background: #fdecea; color: #b71c1c; border-left: 4px solid #e53935; }
+
+    /* ---- shortcut steps ---- */
+    .steps { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+    .steps li {
+      background: #f4f7fc; border-radius: 10px;
+      padding: 12px 16px; font-size: .9rem; line-height: 1.5;
+    }
+    .steps li strong { color: #1c3d6e; }
+    code {
+      background: #e8edf6; padding: 2px 6px; border-radius: 5px;
+      font-family: "SF Mono", Menlo, monospace; font-size: .88em;
+    }
+    .url-box {
+      background: #f4f7fc; border: 1.5px dashed #9aafcf;
+      border-radius: 8px; padding: 10px 14px;
+      font-family: "SF Mono", Menlo, monospace; font-size: .88rem;
+      word-break: break-all; color: #1c3d6e; margin-top: 8px;
+    }
+    .copy-btn {
+      margin-top: 6px; font-size: .8rem; padding: 5px 12px;
+    }
+
+    /* ---- divider ---- */
+    hr { border: none; border-top: 1.5px solid #eef0f4; margin: 8px 0 24px; }
+
+    .user-info { color: #555; font-size: .9rem; margin-bottom: 16px; }
+    .user-info strong { color: #1c3d6e; }
+  </style>
+</head>
+<body>
+<div class="card">
+
+  <h1>SahaSplit</h1>
+  <p class="subtitle">Add Splitwise expenses with your voice via Siri</p>
+
+  <!-- ── Step 1: Connect Splitwise ── -->
+  <div class="section">
+    <div class="section-title"><span class="num">1</span> Connect Splitwise</div>
+
+    {% if is_authenticated %}
+      <span class="pill connected"><span class="pill-dot"></span>Connected</span>
+      {% if current_user %}
+        <p class="user-info" style="margin-top:10px;">
+          Signed in as <strong>{{ current_user.name }}</strong>
+          {% if current_user.email %}({{ current_user.email }}){% endif %}
+        </p>
+      {% endif %}
+      <form method="post" action="/oauth/disconnect" style="display:inline;">
+        <button class="btn btn-danger" type="submit">Disconnect</button>
+      </form>
+    {% else %}
+      <span class="pill disconnected"><span class="pill-dot"></span>Not connected</span>
+      <p style="margin:12px 0 14px; color:#555; font-size:.9rem;">
+        Authorise SahaSplit to create expenses in your Splitwise account.
+        You only need to do this once.
+      </p>
+      <a class="btn btn-primary" href="/oauth/start">Connect Splitwise</a>
+    {% endif %}
+  </div>
+
+  <hr>
+
+  <!-- ── Step 2: Default group ── -->
+  <div class="section">
+    <div class="section-title"><span class="num">2</span> Set Default Group <span style="font-weight:400;color:#888;font-size:.85rem;">(optional)</span></div>
+    {% if is_authenticated %}
+      <p style="color:#555;font-size:.9rem;margin-bottom:12px;">
+        Expenses go to this group unless you say a different one.
+        Leave blank for no group (direct friend splits).
+      </p>
+      <select id="groupSelect">
+        <option value="">— No default group —</option>
+      </select>
+      <button class="btn btn-primary" style="margin-top:10px;" onclick="saveGroup()">Save</button>
+      <span id="groupSaved" style="display:none;margin-left:10px;color:#1d7a45;font-size:.9rem;">Saved!</span>
+      {% if default_group %}
+        <p style="margin-top:8px;font-size:.85rem;color:#555;">
+          Current default: <strong>{{ default_group.name }}</strong>
+        </p>
+      {% endif %}
+    {% else %}
+      <p style="color:#aaa;font-size:.9rem;">Connect Splitwise first.</p>
+    {% endif %}
+  </div>
+
+  <hr>
+
+  <!-- ── Step 3: Test the API ── -->
+  <div class="section">
+    <div class="section-title"><span class="num">3</span> Test the Endpoint</div>
+    {% if is_authenticated %}
+      <textarea id="testText" placeholder='Try: "I paid $60 for dinner with John and Sarah"'></textarea>
+      <button class="btn btn-green" style="margin-top:10px;" onclick="testExpense()">Test</button>
+      <div id="testResult" class="result-box"></div>
+    {% else %}
+      <p style="color:#aaa;font-size:.9rem;">Connect Splitwise first.</p>
+    {% endif %}
+  </div>
+
+  <hr>
+
+  <!-- ── Step 4: Siri Shortcut ── -->
+  <div class="section">
+    <div class="section-title"><span class="num">4</span> Create the Siri Shortcut</div>
+    <p style="color:#555;font-size:.9rem;margin-bottom:14px;">
+      Build this shortcut once in the <strong>Shortcuts</strong> app on your iPhone or Mac.
+      After that just say <em>"Hey Siri, log expense"</em> and speak naturally.
+    </p>
+
+    <p style="font-size:.85rem;font-weight:600;color:#1c3d6e;margin-bottom:6px;">Your server URL for the shortcut:</p>
+    <div class="url-box" id="serverUrl">{{ base_url }}/api/add-expense</div>
+    <button class="btn btn-secondary copy-btn" onclick="copyUrl()">Copy URL</button>
+
+    <p style="font-size:.85rem;font-weight:600;color:#1c3d6e;margin:16px 0 8px;">Steps in the Shortcuts app:</p>
+    <ol class="steps">
+      <li><strong>Action 1 — Dictate Text</strong><br>
+        Search for <code>Dictate Text</code>. Set language to <em>Automatic</em>.
+        This captures your speech as text using Siri's on-device STT.</li>
+
+      <li><strong>Action 2 — Get Contents of URL</strong><br>
+        Search for <code>Get Contents of URL</code>.<br>
+        • URL: paste the server URL above<br>
+        • Method: <code>POST</code><br>
+        • Headers: <code>Content-Type</code> = <code>application/json</code><br>
+        • Request Body: <code>JSON</code> — add key <code>text</code>, value = <em>Dictated Text</em> (tap the variable token)</li>
+
+      <li><strong>Action 3 — Get Dictionary Value</strong><br>
+        Search for <code>Get Dictionary Value</code>.<br>
+        • Key: <code>message</code><br>
+        • Dictionary: output of the previous step</li>
+
+      <li><strong>Action 4 — Speak Text</strong><br>
+        Search for <code>Speak Text</code>. Input = output of the previous step.<br>
+        Siri will read the confirmation aloud.</li>
+
+      <li><strong>Name &amp; trigger</strong><br>
+        Name the shortcut <em>"Log expense"</em> (or anything you like).<br>
+        You can now say <em>"Hey Siri, log expense"</em> and speak your expense.</li>
+    </ol>
+
+    <p style="margin-top:16px;font-size:.87rem;color:#666;">
+      <strong>Example phrases</strong><br>
+      "I paid sixty dollars for dinner with John and Sarah"<br>
+      "John owes me fifty for groceries"<br>
+      "Sarah paid forty for Uber, split with me and Mike"
+    </p>
+  </div>
+
+</div><!-- /card -->
+
+<script>
+  const BASE = "{{ base_url }}";
+
+  // Load groups into selector
+  {% if is_authenticated %}
+  fetch('/api/groups')
+    .then(r => r.json())
+    .then(data => {
+      const sel = document.getElementById('groupSelect');
+      if (!sel) return;
+      (data.groups || []).forEach(g => {
+        const opt = document.createElement('option');
+        opt.value = g.id;
+        opt.textContent = `${g.name} (${g.member_count} members)`;
+        {% if default_group %}
+        if (g.id === {{ default_group.id }}) opt.selected = true;
+        {% endif %}
+        sel.appendChild(opt);
+      });
+    })
+    .catch(() => {});
+  {% endif %}
+
+  function saveGroup() {
+    const sel = document.getElementById('groupSelect');
+    const id = sel.value ? parseInt(sel.value) : null;
+    const name = id ? sel.options[sel.selectedIndex].textContent.split(' (')[0] : null;
+    fetch('/api/set-default-group', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({id, name}),
+    })
+    .then(r => r.json())
+    .then(() => {
+      const s = document.getElementById('groupSaved');
+      s.style.display = 'inline';
+      setTimeout(() => s.style.display = 'none', 2500);
+    });
+  }
+
+  function testExpense() {
+    const text = document.getElementById('testText').value.trim();
+    const box  = document.getElementById('testResult');
+    if (!text) return;
+    box.style.display = 'none';
+
+    fetch('/api/add-expense', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({text}),
+    })
+    .then(r => r.json())
+    .then(data => {
+      box.textContent = data.message || (data.success ? 'Done.' : 'Error.');
+      box.className   = 'result-box ' + (data.success ? 'ok' : 'err');
+      box.style.display = 'block';
+    })
+    .catch(e => {
+      box.textContent = 'Request failed: ' + e;
+      box.className   = 'result-box err';
+      box.style.display = 'block';
+    });
+  }
+
+  function copyUrl() {
+    const url = document.getElementById('serverUrl').textContent.trim();
+    navigator.clipboard.writeText(url).then(() => {
+      const btn = event.target;
+      const orig = btn.textContent;
+      btn.textContent = 'Copied!';
+      setTimeout(() => btn.textContent = orig, 1800);
+    });
+  }
+</script>
+</body>
+</html>
