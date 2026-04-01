@@ -8,6 +8,7 @@ env/
 venv/
 ENV/
 .venv
+config.json
 *.log
 .DS_Store
 *.swp

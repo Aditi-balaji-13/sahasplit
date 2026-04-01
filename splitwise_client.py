@@ -21,7 +21,11 @@ class SplitwiseClient:
     def get_current_user(self) -> Dict:
         resp = self._session.get(f"{BASE}/get_current_user")
         resp.raise_for_status()
-        return resp.json()["current_user"]
+        data = resp.json()
+        user = data.get("current_user") or data.get("user")
+        if not user:
+            raise RuntimeError(f"Unexpected Splitwise response: {data}")
+        return user
 
     # ------------------------------------------------------------------
     # Friends
@@ -33,8 +37,8 @@ class SplitwiseClient:
         return [
             {
                 "id": f["id"],
-                "name": f"{f['first_name']} {f.get('last_name', '')}".strip(),
-                "email": (f.get("email") or {}).get("email", ""),
+                "name": " ".join(filter(None, [f.get("first_name", ""), f.get("last_name") or ""])).strip(),
+                "email": f.get("email") if isinstance(f.get("email"), str) else (f.get("email") or {}).get("email", ""),
             }
             for f in resp.json().get("friends", [])
         ]

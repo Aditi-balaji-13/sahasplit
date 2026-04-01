@@ -5,6 +5,9 @@ from difflib import SequenceMatcher
 from typing import Optional, Dict, List
 
 import requests as http_requests
+from dotenv import load_dotenv
+
+load_dotenv()
 
 from splitwise_client import SplitwiseClient
 from nlp import parse_expense_intent
@@ -109,9 +112,16 @@ def oauth_callback():
     if resp.status_code != 200:
         return f"Token exchange failed: {resp.text}", 400
 
-    access_token = resp.json().get('access_token')
-    client = SplitwiseClient(access_token)
-    user = client.get_current_user()
+    token_data = resp.json()
+    access_token = token_data.get('access_token')
+    if not access_token:
+        return f"Token exchange failed — Splitwise returned: {token_data}", 400
+
+    try:
+        client = SplitwiseClient(access_token)
+        user = client.get_current_user()
+    except Exception as exc:
+        return f"Could not fetch Splitwise user: {exc}", 400
 
     config = load_config()
     config['access_token'] = access_token
@@ -216,6 +226,12 @@ def add_expense():
     split_equally: bool = intent.get('split_equally', True)
 
     # Resolve payer
+    if not current_user.get('id'):
+        return jsonify({
+            'success': False,
+            'message': 'SahaSplit is not connected to Splitwise. Open the setup page to connect.',
+        }), 401
+
     if payer_hint in ('me', 'i', current_user.get('name', '').lower()):
         payer_id = current_user['id']
     else:
