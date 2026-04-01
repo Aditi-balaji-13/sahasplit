@@ -4,6 +4,7 @@ __pycache__/
 *.so
 .Python
 env/
+.env
 venv/
 ENV/
 .venv
@@ -12,4 +13,4 @@ ENV/
 *.swp
 *.swo
 *~
-*.env
+
