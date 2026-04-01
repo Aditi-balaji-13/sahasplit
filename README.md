@@ -1,147 +1,149 @@
-# SahaSplit - Voice Expense Tracker
+# SahaSplit – Voice Expense Tracker
 
-A lightweight web application for tracking shared expenses with voice input, graph-based debt tracking, and automatic expense simplification.
+A voice-powered Chrome extension that sits on top of Splitwise. Speak your expense naturally, and SahaSplit parses it with an LLM and adds it directly to Splitwise.
 
-## Features
+## How it works
 
-- 🎤 **Voice-to-Text**: Record expenses using your voice (open-source Whisper runs locally)
-- 🤖 **LLM Integration**: Automatically extracts expense information from natural language
-- 📊 **Graph-Based Tracking**: Visualizes debts as a graph with edges representing expenses
-- 🔄 **Expense Simplification**: Uses shortest path algorithm to minimize transactions
-- 💰 **Real-time Balances**: See who owes what to whom at any time
-- 🔗 **Connection Checking**: Verify if two people are connected in the debt graph
+1. A floating mic button is injected into `secure.splitwise.com`
+2. You speak — e.g. *"I paid $60 for dinner with John and Sarah"*
+3. The browser captures your voice via the Web Speech API
+4. The transcript is sent to a local Flask server
+5. An LLM (Groq / llama-3.1-8b-instant) extracts amount, description, payer, and who owes what
+6. The expense is created in Splitwise via their API
 
-## Requirements
+---
+
+## Setup
+
+### Prerequisites
 
 - Python 3.8+
-- Flask
-- [Open-source Whisper](https://github.com/openai/whisper) (installed via `openai-whisper`; needs PyTorch and **ffmpeg** on the system for audio decoding)
-- Modern browser with microphone support (Chrome, Edge)
+- Chrome browser
+- A [Splitwise account](https://splitwise.com)
+- A free [Groq API key](https://console.groq.com) (for LLM parsing; regex fallback works without it)
 
-## Installation
+---
 
-1. Clone or download this repository
+### 1. Install Python dependencies
 
-2. Install **ffmpeg** (required for Whisper to decode webm/mp3 etc.):
-   - **macOS**: `brew install ffmpeg`
-   - **Ubuntu/Debian**: `sudo apt install ffmpeg`
-   - **Windows**: download from https://ffmpeg.org/
-
-3. Install Python dependencies:
 ```bash
 pip install -r requirements.txt
 ```
 
-4. (Optional) Set up Groq API for better expense extraction:
-```bash
-export GROQ_API_KEY="your-api-key-here"
-```
-   - The app works without this, using pattern matching as fallback
-   - Get a free API key at https://console.groq.com/
-   - See GROQ_SETUP.md for detailed instructions
+---
 
-## Running Locally
+### 2. Register a Splitwise OAuth app
+
+1. Go to [secure.splitwise.com/apps/register](https://secure.splitwise.com/apps/register)
+2. Fill in:
+   - **App name**: SahaSplit
+   - **Homepage URL**: `http://localhost:8000`
+   - **Callback URL**: `http://localhost:8000/oauth/callback`
+3. Copy the **Client ID** and **Client Secret**
+
+---
+
+### 3. Configure environment
+
+Copy `.env` and fill in your credentials:
+
+```bash
+SPLITWISE_CLIENT_ID=your_client_id
+SPLITWISE_CLIENT_SECRET=your_client_secret
+GROQ_API_KEY=your_groq_api_key   # optional but recommended
+BASE_URL=http://localhost:8000
+SECRET_KEY=change-me-to-a-random-string
+PORT=8000
+```
+
+---
+
+### 4. Start the Flask server
 
 ```bash
 python app.py
 ```
 
-Then open http://localhost:800 in your browser.
+Open [http://localhost:8000](http://localhost:8000) and click **Connect to Splitwise** to complete the OAuth flow.
 
-## Deployment to AWS (1GB RAM)
+---
 
-### Option 1: AWS Elastic Beanstalk
+### 5. Load the Chrome extension
 
-1. Install EB CLI:
-```bash
-pip install awsebcli
+1. Open Chrome and go to `chrome://extensions`
+2. Enable **Developer mode** (toggle in the top-right)
+3. Click **Load unpacked**
+4. Select the `extension/` folder inside this project
+
+---
+
+### 6. Use it on Splitwise
+
+1. Go to [secure.splitwise.com](https://secure.splitwise.com)
+2. A green mic button appears in the bottom-right corner
+3. Click it and speak your expense:
+   - *"I paid $60 for dinner with John and Sarah"*
+   - *"John owes me $30 for groceries"*
+   - *"Split $120 for rent with Maya and Alex"*
+4. Review the transcript, then click **Add Expense**
+
+> If you ever change the server URL (e.g. for a deployed version), click the SahaSplit icon in Chrome's toolbar to update it.
+
+---
+
+## Project structure
+
+```
+sahasplit/
+├── app.py                  # Flask server — OAuth flow + /api/add-expense endpoint
+├── splitwise_client.py     # Splitwise API v3 wrapper
+├── nlp.py                  # LLM (Groq) + regex expense parser
+├── requirements.txt
+├── .env                    # Credentials (never commit this)
+├── templates/              # OAuth setup web UI
+└── extension/              # Chrome extension
+    ├── manifest.json
+    ├── content.js          # Injects mic button into Splitwise
+    ├── content.css         # Floating UI styles
+    ├── popup.html          # Extension settings popup
+    ├── popup.js
+    └── icon.png
 ```
 
-2. Initialize EB:
-```bash
-eb init -p python-3.11 sahasplit-app
-eb create sahasplit-env
-```
+---
 
-3. Deploy:
-```bash
-eb deploy
-```
+## API
 
-### Option 2: AWS EC2
+The Flask server exposes one main endpoint used by the extension:
 
-1. Launch an EC2 instance (t2.micro or t3.micro - 1GB RAM)
-2. SSH into the instance
-3. Install Python 3 and pip
-4. Clone the repository
-5. Install dependencies: `pip install -r requirements.txt`
-6. Run with gunicorn: `gunicorn app:app --bind 0.0.0.0:80`
+| Method | Path | Body | Returns |
+|--------|------|------|---------|
+| `POST` | `/api/add-expense` | `{"text": "I paid $60 for dinner with John"}` | `{"success": true, "message": "Added $60..."}` |
 
-### Option 3: AWS Lightsail
+---
 
-1. Create a Lightsail instance (512MB or 1GB RAM)
-2. Follow EC2 deployment steps
+## Expense parsing examples
 
-## Usage
+| Speech | Parsed as |
+|--------|-----------|
+| "I paid $60 for dinner with John and Sarah" | You paid $60; John and Sarah each owe $20 |
+| "John owes me $50 for groceries" | John owes you $50 |
+| "Split $90 for uber with Maya" | You and Maya each owe $45 |
 
-1. **Add Members**: Enter member names and press Enter
-2. **Record Expense**: Click the microphone button and speak your expense
-   - Example: "Abhijith owes Naina 50 dollars and Naina owes Shyam 57 dollars"
-3. **Manual Entry**: Or enter expenses manually
-4. **View Balances**: See all debts and credits in real-time
-5. **Simplified View**: See the minimized transaction list
+Falls back to regex parsing if Groq is unavailable (amount + keyword detection only).
 
-## How It Works
+---
 
-### Graph Structure
-- Each person is a node
-- Each expense creates a directed edge (from → to) with an amount
-- If two people aren't connected, the amount is 0
+## Deployment
 
-### Expense Simplification
-The app uses a greedy algorithm to minimize the number of transactions:
-- Calculates net balance for each person
-- Matches debtors with creditors
-- Creates minimal set of transactions to settle all debts
+To use the extension from anywhere (not just localhost):
 
-### Voice Processing Pipeline
-1. Voice → Audio (recorded in browser, sent as file)
-2. Audio → Text (open-source Whisper on server)
-3. Text → LLM or pattern matching extracts: who owes whom and how much
-4. Updates graph with new edges
-5. Recalculates balances and simplified expenses
+1. Deploy the Flask app (e.g. Fly.io, Render, AWS)
+2. Update `BASE_URL` in `.env` to your public URL
+3. Update the **Callback URL** in your Splitwise app settings
+4. In Chrome, click the SahaSplit toolbar icon and update the server URL
 
-## Example
-
-Input: "Abhijith owes Naina 50 dollars and Naina owes Shyam 57 dollars"
-
-Creates:
-- Node: abhijith
-- Node: naina  
-- Node: shyam
-- Edge: abhijith → naina ($50)
-- Edge: naina → shyam ($57)
-
-Simplified output:
-- abhijith owes naina: $50
-- naina owes shyam: $57
-
-## API Endpoints
-
-- `POST /api/members` - Add members
-- `GET /api/members` - Get all members
-- `POST /api/expense` - Add manual expense
-- `POST /api/voice-text` - Process voice transcript
-- `GET /api/balances` - Get all balances
-- `GET /api/connection?person1=X&person2=Y` - Check connection
-- `POST /api/reset` - Reset graph
-
-## Notes
-
-- The app is designed to be lightweight for 1GB RAM servers
-- Uses in-memory storage (resets on server restart)
-- For production, consider adding a database
-- For voice, ensure ffmpeg is installed so Whisper can decode browser-recorded audio (e.g. webm). On low-memory servers set `WHISPER_MODEL=tiny` (default is `base`).
+---
 
 ## License
 

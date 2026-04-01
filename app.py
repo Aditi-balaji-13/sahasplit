@@ -12,6 +12,22 @@ from nlp import parse_expense_intent
 app = Flask(__name__)
 app.secret_key = os.getenv('SECRET_KEY', 'dev-secret-key-change-in-prod')
 
+
+@app.after_request
+def add_cors_headers(response):
+    origin = request.headers.get('Origin', '')
+    # Allow Chrome extensions and localhost frontends
+    if origin.startswith('chrome-extension://') or origin.startswith('http://localhost'):
+        response.headers['Access-Control-Allow-Origin'] = origin
+        response.headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'
+        response.headers['Access-Control-Allow-Headers'] = 'Content-Type'
+    return response
+
+
+@app.route('/api/add-expense', methods=['OPTIONS'])
+def add_expense_preflight():
+    return '', 204
+
 CONFIG_FILE = os.path.join(os.path.dirname(__file__), 'config.json')
 SPLITWISE_CLIENT_ID = os.getenv('SPLITWISE_CLIENT_ID', '')
 SPLITWISE_CLIENT_SECRET = os.getenv('SPLITWISE_CLIENT_SECRET', '')
